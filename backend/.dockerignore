@@ -1,0 +1,18 @@
+# Backend .dockerignore — exclude non-essential files from build context
+obj/
+bin/
+.vs/
+*.user
+*.suo
+.git/
+.gitignore
+**/.env
+**/*.env
+**/*.pem
+**/*.key
+*.log
+logs/
+README.md
+Dockerfile
+docker-compose*.yml
+.dockerignore

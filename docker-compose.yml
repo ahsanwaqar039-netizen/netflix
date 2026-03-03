@@ -1,0 +1,232 @@
+# =============================================================================
+#  Netflix Clone — Production-ready Docker Compose
+#
+#  Services:    postgres | redis | backend | ai-service | frontend | nginx
+#  Networking:  ALL services sit on the private "netflix_net" bridge network.
+#               Only nginx exposes a public port (80).
+#  Secrets:     Loaded from .env — never hard-coded here.
+#
+#  Usage:
+#    Development : docker compose --env-file .env.development up --build
+#    Production  : docker compose --env-file .env.production  up --build -d
+# =============================================================================
+
+networks:
+  netflix_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+services:
+#   postgres:
+#     image: postgres:16-alpine
+#     container_name: netflix-postgres
+#     restart: unless-stopped
+#     environment:
+#       POSTGRES_USER:     ${DB_USER}
+#       POSTGRES_PASSWORD: ${DB_PASSWORD}
+#       POSTGRES_DB:       ${DB_NAME}
+#
+#       POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+#       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+#     volumes:
+#       - postgres_data:/var/lib/postgresql/data
+#
+#     expose:
+#       - "5432"
+#     networks:
+#       - netflix_net
+#     healthcheck:
+#       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+#       interval: 10s
+#       timeout: 5s
+#       retries: 5
+#       start_period: 10s
+#
+#     logging:
+#       driver: json-file
+#       options:
+#         max-size: "10m"
+#         max-file: "3"
+
+
+  redis:
+    image: redis:7-alpine
+    container_name: netflix-redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+
+    expose:
+      - "6379"
+    networks:
+      - netflix_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: netflix-backend:latest
+    container_name: netflix-backend
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT:  ${ASPNETCORE_ENVIRONMENT:-Production}
+
+      ConnectionStrings__DefaultConnection: >-
+        Host=host.docker.internal;Port=5432;Database=${DB_NAME};Username=${DB_USER};Password=${DB_PASSWORD};
+        SSL Mode=Prefer;Trust Server Certificate=true
+
+      JWT__Key:      ${JWT_KEY}
+      JWT__Issuer:   ${JWT_ISSUER}
+      JWT__Audience: ${JWT_AUDIENCE}
+
+      Redis__Configuration: "redis:6379,password=${REDIS_PASSWORD}"
+
+      AI_SERVICE_URL: http://ai-service:8000
+
+      Logging__LogLevel__Microsoft_AspNetCore_Authentication: Warning
+      Logging__LogLevel__Microsoft_AspNetCore_Authorization:  Warning
+
+    expose:
+      - "5000"
+    depends_on:
+#      postgres:
+#        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - netflix_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    image: netflix-ai-service:latest
+    container_name: netflix-ai
+    restart: unless-stopped
+    environment:
+
+      DATABASE_URL: "postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@host.docker.internal:5432/${DB_NAME}"
+
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED:        "1"
+    expose:
+      - "8000"
+#    depends_on:
+#      postgres:
+#        condition: service_healthy
+    networks:
+      - netflix_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
+        NEXT_PUBLIC_WS_URL:  ${NEXT_PUBLIC_WS_URL:-/hubs}
+    image: netflix-frontend:latest
+    container_name: netflix-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV:               production
+      NEXT_TELEMETRY_DISABLED: "1"
+
+      BACKEND_INTERNAL_URL:  http://backend:5000
+    expose:
+      - "3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - netflix_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  nginx:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    image: netflix-nginx:latest
+    container_name: netflix-nginx
+    restart: unless-stopped
+    ports:
+
+      - "80:80"
+
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    networks:
+      - netflix_net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

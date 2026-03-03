@@ -1,0 +1,2 @@
+INSERT INTO "Users" ("Id", "Email", "PasswordHash", "Role", "CreatedAt") VALUES ('ec7e389d-2b7e-4b68-8094-1a2b3c4d5e6f', 'admin1@netflix.com', '$2a$11$k0jb.Re6Un0o.4F7roS1fOhLZPB8dstU4kbwvU2zBpNlqfD8NIS6m', 'Admin', NOW());
+INSERT INTO "Profiles" ("Id", "UserId", "Name", "AvatarUrl") VALUES ('fc7e389d-2b7e-4b68-8094-1a2b3c4d5e6f', 'ec7e389d-2b7e-4b68-8094-1a2b3c4d5e6f', 'Admin', 'default-avatar.png');

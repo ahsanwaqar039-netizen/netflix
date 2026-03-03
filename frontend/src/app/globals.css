@@ -1,0 +1,50 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap");
+
+@import "tailwindcss";
+@layer base {
+  :root {
+    --netflix-red: #e50914;
+    --netflix-black: #141414;
+  }
+
+  body {
+    @apply bg-black text-white antialiased;
+    font-family: "Inter", sans-serif;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #141414;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #333;
+    border-radius: 10px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #454545;
+  }
+}
+
+@layer components {
+  .netflix-input {
+    @apply w-full bg-[#333] text-white px-5 py-3 rounded outline-none focus:bg-[#454545] border-b-2 border-transparent focus:border-[#e50914] transition-all duration-300;
+  }
+
+  .netflix-button {
+    @apply w-full bg-[#e50914] text-white py-3 rounded font-bold hover:bg-[#f6121d] transition-all duration-300 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .netflix-card {
+    @apply bg-black/75 p-16 rounded-lg w-full max-w-[450px] shadow-2xl backdrop-blur-sm;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
